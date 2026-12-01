@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/.well-known/x402", "destination": "/api/.well-known/x402" },
+    { "source": "/.well-known/x402.json", "destination": "/api/.well-known/x402.json" },
+    { "source": "/api/(.*)", "destination": "/api/[...route]" },
+    { "source": "/", "destination": "/api/v1/health" }
+  ],
+  "functions": {
+    "api/[...route].mjs": {
+      "maxDuration": 30
+    }
+  }
+}

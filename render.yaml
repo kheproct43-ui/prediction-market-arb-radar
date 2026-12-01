@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: neon-arb-radar-x402
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm run x402
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: X402_PAY_TO
+        value: "0xE065e29244161240393026EE5273826c8a0E0d05"
+      - key: X402_FACILITATOR_URL
+        value: "https://facilitator.payai.network"

@@ -16,6 +16,23 @@ Real-time cross-platform prediction market intelligence, semantic arbitrage dete
   - `analyze_topic_spread`
   - `get_platform_health`
 - **Apify Store Ready (`src/main.mjs`)**: Built with `.actor/actor.json`, `.actor/input_schema.json`, `Dockerfile`, and `Actor.charge` Pay-Per-Event hooks (`market-record`, `arbitrage-alert`).
+- **x402 Pay-Per-Call HTTP API (Base USDC, `src/x402-handler.mjs`)**: Machine-native HTTP `402 Payment Required` monetization (x402 v1 + v2, settle-after-success via `facilitator.payai.network`, 0% marketplace fee on PayAPI Market):
+  - `GET /api/v1/health` — Free status & metadata
+  - `GET /api/v1/sample?q=bitcoin` — Free live 4-venue preview
+  - `GET /.well-known/x402` — x402 discovery manifest
+  - `GET /api/v1/arb-radar` — **$0.02 USDC** (Base) full 4-venue entity-verified arbitrage scan
+  - `GET /api/v1/topic-spread?q=bitcoin` — **$0.01 USDC** (Base) cross-venue topic probability spread
+
+## 1-Click Free Deployment (x402 API)
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/kheproct43-ui/prediction-market-arb-radar&env=X402_PAY_TO&envDescription=Base%20USDC%20wallet%20address%20to%20receive%20x402%20payments)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/kheproct43-ui/prediction-market-arb-radar)
+
+After deploying to Vercel or Render (free tier), register both paid routes on [PayAPI Market](https://payapi.market/) (0% fee, automated on-chain USDC canary verification) in one command:
+
+```bash
+npm run register:payapi -- --base-url https://YOUR-APP.vercel.app --email you@example.com
+```
 
 ## Glama MCP Server Listing
 
