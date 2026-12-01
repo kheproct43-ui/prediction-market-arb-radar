@@ -43,89 +43,107 @@ function safeNum(val, fallback = null) {
 
 export async function fetchPolymarket(limit = 50) {
   const capped = Math.min(Math.max(1, limit), 500);
-  const url = `https://gamma-api.polymarket.com/markets?limit=${capped}&active=true&closed=false&order=volume24hr&ascending=false`;
-  const raw = await fetchJson(url);
-  if (!Array.isArray(raw)) return [];
-
   const out = [];
-  for (const m of raw) {
-    let yesProb = null;
-    let noProb = null;
-    try {
-      const prices = typeof m.outcomePrices === "string" ? JSON.parse(m.outcomePrices) : m.outcomePrices;
-      if (Array.isArray(prices) && prices.length >= 2) {
-        yesProb = safeNum(prices[0]);
-        noProb = safeNum(prices[1]);
+  const pageSize = Math.min(capped, 100);
+  const maxPages = Math.min(Math.ceil(capped / pageSize), 5);
+
+  for (let page = 0; page < maxPages && out.length < capped; page += 1) {
+    const offset = page * pageSize;
+    const url = `https://gamma-api.polymarket.com/markets?limit=${pageSize}&offset=${offset}&active=true&closed=false&order=volume24hr&ascending=false`;
+    const raw = await fetchJson(url);
+    if (!Array.isArray(raw) || raw.length === 0) break;
+
+    for (const m of raw) {
+      if (out.length >= capped) break;
+      let yesProb = null;
+      let noProb = null;
+      try {
+        const prices = typeof m.outcomePrices === "string" ? JSON.parse(m.outcomePrices) : m.outcomePrices;
+        if (Array.isArray(prices) && prices.length >= 2) {
+          yesProb = safeNum(prices[0]);
+          noProb = safeNum(prices[1]);
+        }
+      } catch {
+        // ignore malformed outcomePrices
       }
-    } catch {
-      // ignore malformed outcomePrices
+      if (yesProb === null) continue;
+      out.push({
+        recordType: "market",
+        platform: "polymarket",
+        marketId: String(m.id ?? m.conditionId ?? ""),
+        question: String(m.question ?? "").trim(),
+        yesProb: Number(yesProb.toFixed(4)),
+        noProb: noProb !== null ? Number(noProb.toFixed(4)) : Number((1 - yesProb).toFixed(4)),
+        volume24hUsd: safeNum(m.volume24hr, 0),
+        totalVolumeUsd: safeNum(m.volumeNum ?? m.volume, 0),
+        liquidityUsd: safeNum(m.liquidityNum ?? m.liquidity, 0),
+        closeTime: m.endDate ?? null,
+        category: m.category ?? null,
+        url: m.slug ? `https://polymarket.com/event/${m.slug}` : "https://polymarket.com",
+        fetchedAt: new Date().toISOString(),
+      });
     }
-    if (yesProb === null) continue;
-    out.push({
-      recordType: "market",
-      platform: "polymarket",
-      marketId: String(m.id ?? m.conditionId ?? ""),
-      question: String(m.question ?? "").trim(),
-      yesProb: Number(yesProb.toFixed(4)),
-      noProb: noProb !== null ? Number(noProb.toFixed(4)) : Number((1 - yesProb).toFixed(4)),
-      volume24hUsd: safeNum(m.volume24hr, 0),
-      totalVolumeUsd: safeNum(m.volumeNum ?? m.volume, 0),
-      liquidityUsd: safeNum(m.liquidityNum ?? m.liquidity, 0),
-      closeTime: m.endDate ?? null,
-      category: m.category ?? null,
-      url: m.slug ? `https://polymarket.com/event/${m.slug}` : "https://polymarket.com",
-      fetchedAt: new Date().toISOString(),
-    });
+    if (raw.length < pageSize) break;
   }
   return out;
 }
 
 export async function fetchKalshi(limit = 50) {
-  const eventLimit = Math.min(Math.max(10, Math.ceil(limit / 2)), 100);
-  const url = `https://api.elections.kalshi.com/trade-api/v2/events?status=open&with_nested_markets=true&limit=${eventLimit}`;
-  const raw = await fetchJson(url);
-  const events = Array.isArray(raw?.events) ? raw.events : [];
-
   const out = [];
-  for (const ev of events) {
-    const markets = Array.isArray(ev?.markets) ? ev.markets : [];
-    for (const m of markets) {
-      if (out.length >= limit) break;
-      const yesBid = safeNum(m.yes_bid_dollars) ?? (safeNum(m.yes_bid) !== null ? safeNum(m.yes_bid) / 100 : null);
-      const yesAsk = safeNum(m.yes_ask_dollars) ?? (safeNum(m.yes_ask) !== null ? safeNum(m.yes_ask) / 100 : null);
-      const lastPrice = safeNum(m.last_price_dollars) ?? (safeNum(m.last_price) !== null ? safeNum(m.last_price) / 100 : null);
+  let cursor = "";
+  const maxPages = Math.min(Math.ceil(limit / 60) + 1, 5);
 
-      let yesProb = null;
-      if (yesBid !== null && yesAsk !== null && yesAsk > 0) {
-        yesProb = (yesBid + yesAsk) / 2;
-      } else if (lastPrice !== null && lastPrice > 0) {
-        yesProb = lastPrice;
-      } else if (yesAsk !== null && yesAsk > 0) {
-        yesProb = yesAsk;
+  for (let page = 0; page < maxPages && out.length < limit; page += 1) {
+    const pageLimit = Math.min(Math.max(20, Math.ceil((limit - out.length) / 2)), 100);
+    const cursorParam = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
+    const url = `https://api.elections.kalshi.com/trade-api/v2/events?status=open&with_nested_markets=true&limit=${pageLimit}${cursorParam}`;
+    const raw = await fetchJson(url);
+    const events = Array.isArray(raw?.events) ? raw.events : [];
+    if (events.length === 0) break;
+
+    for (const ev of events) {
+      const markets = Array.isArray(ev?.markets) ? ev.markets : [];
+      for (const m of markets) {
+        if (out.length >= limit) break;
+        const yesBid = safeNum(m.yes_bid_dollars) ?? (safeNum(m.yes_bid) !== null ? safeNum(m.yes_bid) / 100 : null);
+        const yesAsk = safeNum(m.yes_ask_dollars) ?? (safeNum(m.yes_ask) !== null ? safeNum(m.yes_ask) / 100 : null);
+        const lastPrice = safeNum(m.last_price_dollars) ?? (safeNum(m.last_price) !== null ? safeNum(m.last_price) / 100 : null);
+
+        let yesProb = null;
+        if (yesBid !== null && yesAsk !== null && yesAsk > 0) {
+          yesProb = (yesBid + yesAsk) / 2;
+        } else if (lastPrice !== null && lastPrice > 0) {
+          yesProb = lastPrice;
+        } else if (yesAsk !== null && yesAsk > 0) {
+          yesProb = yesAsk;
+        }
+        if (yesProb === null || yesProb <= 0 || yesProb >= 1) continue;
+
+        out.push({
+          recordType: "market",
+          platform: "kalshi",
+          marketId: String(m.ticker ?? ""),
+          question: String(m.title ?? ev.title ?? m.ticker ?? "").trim(),
+          yesProb: Number(yesProb.toFixed(4)),
+          noProb: Number((1 - yesProb).toFixed(4)),
+          volume24hUsd: safeNum(m.volume_24h, 0),
+          totalVolumeUsd: safeNum(m.volume, 0),
+          liquidityUsd: safeNum(m.liquidity_dollars ?? m.open_interest, 0),
+          closeTime: m.close_time ?? m.expiration_time ?? null,
+          category: ev.category ?? m.category ?? ev.series_ticker ?? null,
+          url: ev.event_ticker
+            ? `https://kalshi.com/markets/${ev.event_ticker}`
+            : m.ticker
+              ? `https://kalshi.com/markets/${m.ticker}`
+              : "https://kalshi.com",
+          fetchedAt: new Date().toISOString(),
+        });
       }
-      if (yesProb === null || yesProb <= 0 || yesProb >= 1) continue;
-
-      out.push({
-        recordType: "market",
-        platform: "kalshi",
-        marketId: String(m.ticker ?? ""),
-        question: String(m.title ?? ev.title ?? m.ticker ?? "").trim(),
-        yesProb: Number(yesProb.toFixed(4)),
-        noProb: Number((1 - yesProb).toFixed(4)),
-        volume24hUsd: safeNum(m.volume_24h, 0),
-        totalVolumeUsd: safeNum(m.volume, 0),
-        liquidityUsd: safeNum(m.liquidity_dollars ?? m.open_interest, 0),
-        closeTime: m.close_time ?? m.expiration_time ?? null,
-        category: ev.category ?? m.category ?? ev.series_ticker ?? null,
-        url: ev.event_ticker
-          ? `https://kalshi.com/markets/${ev.event_ticker}`
-          : m.ticker
-            ? `https://kalshi.com/markets/${m.ticker}`
-            : "https://kalshi.com",
-        fetchedAt: new Date().toISOString(),
-      });
+      if (out.length >= limit) break;
     }
-    if (out.length >= limit) break;
+
+    cursor = raw?.cursor ?? "";
+    if (!cursor) break;
   }
   return out;
 }

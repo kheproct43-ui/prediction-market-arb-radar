@@ -14,9 +14,10 @@ const outPath = path.resolve(__dirname, "../docs/data/latest.json");
 
 const result = await scanAllPlatforms({
   platforms: ["polymarket", "kalshi", "manifold", "delphi"],
-  limitPerPlatform: 80,
-  minSpreadPct: 4,
-  minMatchScore: 0.30,
+  limitPerPlatform: 200,
+  minSpreadPct: 3,
+  minMatchScore: 0.48,
+  excludeConflicts: true,
   findArbitrage: true,
 });
 

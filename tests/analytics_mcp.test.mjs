@@ -35,6 +35,54 @@ test("computeSemanticMatch penalizes year and threshold conflicts", () => {
   assert.ok(same.score > diffYear.score);
 });
 
+test("computeSemanticMatch rejects entity, polarity, distant-year, and month false positives", () => {
+  const diffCandidate = computeSemanticMatch(
+    "Will Benny Gantz be the next Prime Minister of Israel?",
+    "Will Gadi Eizenkot be the next Prime Minister of Israel?"
+  );
+  assert.ok(diffCandidate.conflictFlags.includes("entity_mismatch"));
+  assert.ok(diffCandidate.score < 0.2);
+
+  const sameCandidate = computeSemanticMatch(
+    "Will Benjamin Netanyahu be the next Prime Minister of Israel?",
+    "Benjamin Netanyahu next Prime Minister of Israel?"
+  );
+  assert.equal(sameCandidate.conflictFlags.length, 0);
+  assert.ok(sameCandidate.score > 0.7);
+
+  const polarityAndDistantYear = computeSemanticMatch(
+    "Will P vs NP be solved next before 2046?",
+    "P vs NP not solved by end of 2027?"
+  );
+  assert.ok(polarityAndDistantYear.conflictFlags.includes("year_mismatch"));
+  assert.ok(polarityAndDistantYear.conflictFlags.includes("polarity_mismatch"));
+  assert.ok(polarityAndDistantYear.score < 0.1);
+
+  const diffMonth = computeSemanticMatch(
+    "Will US CPI exceed 3.0% in November 2026?",
+    "Will US CPI exceed 3.0% in December 2026?"
+  );
+  assert.ok(diffMonth.conflictFlags.includes("month_mismatch"));
+
+  const partialEntityOverlap = computeSemanticMatch(
+    "Will Israel Katz be the next Prime Minister of Israel?",
+    "Will Gadi Eisenkot be the next Prime Minister of Israel?"
+  );
+  assert.ok(partialEntityOverlap.conflictFlags.includes("entity_mismatch"));
+
+  const fedOpposite = computeSemanticMatch(
+    "Will the Fed decrease interest rates by 25 bps after the December 2026 meeting?",
+    "Will the Fed increase interest rates by 25 bps after the December 2026 meeting?"
+  );
+  assert.ok(fedOpposite.conflictFlags.includes("direction_mismatch"));
+
+  const eoyVsFuture = computeSemanticMatch(
+    "All Millennium Prize Problems solved before EOY?",
+    "Will all remaining Millennium Prize Problems be solved before 2040?"
+  );
+  assert.ok(eoyVsFuture.conflictFlags.includes("year_mismatch"));
+});
+
 test("detectArbitragePairs classifies real-money executable arbs vs play-money signals", () => {
   const markets = [
     {

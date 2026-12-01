@@ -4,8 +4,54 @@ const STOPWORDS = new Set([
   "before", "after", "during", "per", "official", "results", "win", "above",
   "below", "more", "than", "least", "yes", "no", "between", "into", "over",
   "have", "has", "had", "does", "did", "can", "could", "would", "should",
-  "market", "price", "end", "next", "new", "any", "all", "its", "their"
+  "market", "price", "end", "next", "new", "any", "all", "its", "their", "not"
 ]);
+
+const ENTITY_GENERIC = new Set([
+  "will", "does", "did", "is", "are", "was", "were", "can", "could", "would",
+  "should", "the", "a", "an", "in", "on", "of", "to", "for", "by", "at", "be",
+  "what", "who", "when", "where", "how", "which", "next", "first", "last", "new",
+  "prime", "minister", "president", "governor", "mayor", "senator", "chair",
+  "leader", "ceo", "coach", "manager", "party", "election", "elections",
+  "senate", "house", "congress", "parliament", "government", "court", "supreme",
+  "super", "bowl", "world", "cup", "championship", "finals", "league", "open",
+  "winner", "champion", "before", "after", "end", "year", "month", "day",
+  "january", "february", "march", "april", "may", "june", "july", "august",
+  "september", "october", "november", "december",
+  "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+  "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+  "yes", "no", "price", "market", "rate", "rates", "index", "total", "high", "low",
+  "above", "below", "over", "under", "least", "most", "more", "less", "hit", "reach",
+  "exceed", "win", "lose", "beat", "top", "best", "official", "annual", "monthly",
+  "quarterly", "weekly", "daily", "yoy", "mom", "qoq"
+]);
+
+const MONTH_MAP = {
+  january: "jan", jan: "jan",
+  february: "feb", feb: "feb",
+  march: "mar", mar: "mar",
+  april: "apr", apr: "apr",
+  may: "may",
+  june: "jun", jun: "jun",
+  july: "jul", jul: "jul",
+  august: "aug", aug: "aug",
+  september: "sep", sep: "sep", sept: "sep",
+  october: "oct", oct: "oct",
+  november: "nov", nov: "nov",
+  december: "dec", dec: "dec",
+};
+
+const ALIAS_MAP = {
+  btc: "bitcoin",
+  eth: "ethereum",
+  sol: "solana",
+  xrp: "ripple",
+  fed: "federal",
+  fomc: "federal",
+  gop: "republican",
+  dems: "democrat",
+  usa: "us",
+};
 
 // Approximate effective taker/settlement fee in percentage points (conservative)
 export const PLATFORM_META = {
@@ -22,28 +68,101 @@ export function tokenizeQuestion(text) {
       .replace(/[^a-z0-9\s]/g, " ")
       .split(/\s+/)
       .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
+      .map((t) => ALIAS_MAP[t] ?? t)
   );
 }
 
 /**
- * Extract normalized numeric thresholds and years from a market question
- * so we avoid matching "$100k" with "$150k" or "2026" with "2028".
+ * Extract normalized numeric thresholds, years, and months from a market question
+ * so we avoid matching "$100k" with "$150k", "2027" with "2046", or "Nov" with "Dec".
  */
 export function extractNumericSignatures(text) {
   const s = String(text || "").toLowerCase();
   const years = new Set();
   const thresholds = new Set();
+  const months = new Set();
 
-  for (const m of s.matchAll(/\b(20[2-3][0-9])\b/g)) {
+  for (const m of s.matchAll(/\b((?:19|20)\d{2})\b/g)) {
     years.add(m[1]);
   }
-  for (const m of s.matchAll(/(\$?\d+(?:,\d{3})*(?:\.\d+)?)\s*(%|k|m|b|bps)?(?![a-z0-9])/g)) {
+  if (years.size === 0 && /\b(eoy|end of the year|end of year|this year)\b/i.test(s)) {
+    years.add(String(new Date().getUTCFullYear()));
+  }
+  // Remove calendar day-of-month numbers (e.g. "December 31", "Dec 4") before extracting price/metric thresholds
+  const withoutDates = s.replace(
+    /\b(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?\b/g,
+    " "
+  );
+  for (const m of withoutDates.matchAll(/(\$?\d+(?:,\d{3})*(?:\.\d+)?)\s*(%|k|m|b|bps)?(?![a-z0-9])/g)) {
     const rawNum = m[1].replace(/[$,]/g, "");
     const unit = m[2] || "";
-    if (/^20[2-3][0-9]$/.test(rawNum) && !unit) continue;
+    if (/^(?:19|20)\d{2}$/.test(rawNum) && !unit) continue;
     thresholds.add(`${rawNum}${unit}`);
   }
-  return { years, thresholds };
+  for (const m of s.matchAll(/\b([a-z]{3,9})\b/g)) {
+    const norm = MONTH_MAP[m[1]];
+    if (norm) months.add(norm);
+  }
+  return { years, thresholds, months };
+}
+
+/**
+ * Detect whether a question is framed in the negative ("not solved", "won't", "never").
+ */
+export function hasNegationPolarity(text) {
+  return /\b(not|never|won't|will\s+not|does\s+not|doesn't|no\s+longer|fail\s+to|fails\s+to|without)\b/i.test(
+    String(text || "")
+  );
+}
+
+/**
+ * Detect directional / antonym polarity ("increase" vs "decrease" vs "no change", "above" vs "below").
+ */
+export function extractDirection(text) {
+  const s = String(text || "").toLowerCase();
+  if (/\b(no change|unchanged|hold steady|keep rates unchanged|pause)\b/.test(s)) return "unchanged";
+  const hasUp = /\b(increase|raise|hike|higher|rise|rises|rising|exceed|above|over|more than|at least)\b/.test(s);
+  const hasDown = /\b(decrease|cut|lower|fall|falls|falling|drop|drops|below|under|less than|at most)\b/.test(s);
+  if (hasUp && !hasDown) return "up";
+  if (hasDown && !hasUp) return "down";
+  return null;
+}
+
+/**
+ * Extract distinctive proper-noun entities (e.g. candidate/person/team/org names)
+ * so "Benny Gantz ... PM of Israel" never matches "Gadi Eizenkot ... PM of Israel".
+ */
+export function extractNamedEntities(text) {
+  const cleaned = String(text || "").replace(/[?!.,:;"'()[\]{}]/g, " ");
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  const entities = new Set();
+
+  let i = 0;
+  while (i < words.length) {
+    const w = words[i];
+    const isCap = /^[A-Z][a-zA-Z0-9'-]*$/.test(w);
+    const low = w.toLowerCase();
+    if (isCap && !ENTITY_GENERIC.has(low) && low.length >= 2) {
+      // Group consecutive distinctive capitalized tokens into a single entity phrase
+      const phrase = [ALIAS_MAP[low] ?? low];
+      let j = i + 1;
+      while (j < words.length) {
+        const w2 = words[j];
+        const low2 = w2.toLowerCase();
+        if (/^[A-Z][a-zA-Z0-9'-]*$/.test(w2) && !ENTITY_GENERIC.has(low2) && low2.length >= 2) {
+          phrase.push(ALIAS_MAP[low2] ?? low2);
+          j += 1;
+        } else {
+          break;
+        }
+      }
+      entities.add(phrase.join(" "));
+      i = j;
+    } else {
+      i += 1;
+    }
+  }
+  return entities;
 }
 
 export function jaccardSimilarity(setA, setB) {
@@ -57,8 +176,8 @@ export function jaccardSimilarity(setA, setB) {
 }
 
 /**
- * Semantic similarity score combining token Jaccard + numeric/year consistency check.
- * Returns { score, sharedTokens, conflictFlags }.
+ * Semantic similarity score combining token Jaccard + numeric/year/month/polarity/entity checks.
+ * Returns { score, baseJaccard, sharedTokens, conflictFlags }.
  */
 export function computeSemanticMatch(qA, qB, tokensA = tokenizeQuestion(qA), tokensB = tokenizeQuestion(qB)) {
   const baseSim = jaccardSimilarity(tokensA, tokensB);
@@ -79,7 +198,16 @@ export function computeSemanticMatch(qA, qB, tokensA = tokenizeQuestion(qA), tok
     }
     if (!yearOverlap) {
       conflictFlags.push("year_mismatch");
-      penalty *= 0.45;
+      penalty *= 0.25;
+    }
+  }
+
+  if (numA.months.size === 1 && numB.months.size === 1) {
+    const [mA] = numA.months;
+    const [mB] = numB.months;
+    if (mA !== mB) {
+      conflictFlags.push("month_mismatch");
+      penalty *= 0.35;
     }
   }
 
@@ -90,12 +218,45 @@ export function computeSemanticMatch(qA, qB, tokensA = tokenizeQuestion(qA), tok
     }
     if (!threshOverlap) {
       conflictFlags.push("threshold_mismatch");
-      penalty *= 0.5;
+      penalty *= 0.3;
     }
   }
 
-  // Slight boost if >= 3 non-trivial shared tokens
-  const multiTokenBonus = sharedTokens.length >= 4 ? 1.08 : sharedTokens.length >= 3 ? 1.03 : 1.0;
+  if (hasNegationPolarity(qA) !== hasNegationPolarity(qB)) {
+    conflictFlags.push("polarity_mismatch");
+    penalty *= 0.2;
+  }
+
+  const dirA = extractDirection(qA);
+  const dirB = extractDirection(qB);
+  if (dirA && dirB && dirA !== dirB) {
+    conflictFlags.push("direction_mismatch");
+    penalty *= 0.2;
+  }
+
+  // Entity mismatch check: if both sides have distinctive proper-noun entities
+  // that do NOT appear in full on the other side (e.g. "israel katz" vs "gadi eizenkot"),
+  // penalize heavily and flag entity_mismatch.
+  const entA = extractNamedEntities(qA);
+  const entB = extractNamedEntities(qB);
+  if (entA.size > 0 && entB.size > 0) {
+    const unmatchedA = [...entA].filter((e) => !entB.has(e) && !e.split(" ").every((tok) => tokensB.has(tok)));
+    const unmatchedB = [...entB].filter((e) => !entA.has(e) && !e.split(" ").every((tok) => tokensA.has(tok)));
+    if (unmatchedA.length > 0 && unmatchedB.length > 0) {
+      conflictFlags.push("entity_mismatch");
+      penalty *= 0.2;
+    }
+  }
+
+  // Slight boost if >= 3 non-trivial shared tokens and zero conflicts
+  const multiTokenBonus =
+    conflictFlags.length === 0
+      ? sharedTokens.length >= 4
+        ? 1.08
+        : sharedTokens.length >= 3
+          ? 1.03
+          : 1.0
+      : 1.0;
   const score = Math.min(1.0, baseSim * penalty * multiTokenBonus);
 
   return {
