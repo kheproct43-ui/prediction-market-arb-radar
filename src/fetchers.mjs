@@ -1,11 +1,22 @@
-const USER_AGENT = "PredictionMarketArbRadar/1.0 (+https://github.com/kheproct43-ui/prediction-market-arb-radar)";
+import {
+  tokenizeQuestion,
+  jaccardSimilarity,
+  detectArbitragePairs,
+  computeSemanticMatch,
+  evaluatePairEconomics,
+  PLATFORM_META,
+} from "./analytics.mjs";
 
-const STOPWORDS = new Set([
-  "will", "the", "a", "an", "in", "on", "of", "to", "for", "by", "at", "be",
-  "is", "are", "was", "were", "or", "and", "from", "with", "that", "this",
-  "before", "after", "during", "per", "official", "results", "win", "above",
-  "below", "more", "than", "least", "yes", "no", "between", "into", "over"
-]);
+export {
+  tokenizeQuestion,
+  jaccardSimilarity,
+  detectArbitragePairs,
+  computeSemanticMatch,
+  evaluatePairEconomics,
+  PLATFORM_META,
+};
+
+const USER_AGENT = "PredictionMarketArbRadar/2.0 (+https://github.com/kheproct43-ui/prediction-market-arb-radar)";
 
 async function fetchJson(url, timeoutMs = 12000) {
   const controller = new AbortController();
@@ -180,66 +191,81 @@ export async function fetchDelphi(limit = 50) {
   return out;
 }
 
-export function tokenizeQuestion(text) {
-  return new Set(
-    String(text || "")
-      .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, " ")
-      .split(/\s+/)
-      .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
+export const PLATFORM_FETCHERS = {
+  polymarket: fetchPolymarket,
+  kalshi: fetchKalshi,
+  manifold: fetchManifold,
+  delphi: fetchDelphi,
+};
+
+/**
+ * Unified multi-venue scan used by the Apify Actor, MCP Server, CLI, and live web snapshotter.
+ */
+export async function scanAllPlatforms({
+  platforms = ["polymarket", "kalshi", "manifold", "delphi"],
+  query = "",
+  limitPerPlatform = 50,
+  minLiquidity = 0,
+  findArbitrage = true,
+  minSpreadPct = 5,
+  minMatchScore = 0.35,
+  excludeConflicts = false,
+} = {}) {
+  const startedAt = Date.now();
+  const activePlatforms = platforms.filter((p) => PLATFORM_FETCHERS[p]);
+  const platformStats = {};
+  const platformErrors = [];
+
+  const results = await Promise.allSettled(
+    activePlatforms.map(async (p) => {
+      const t0 = Date.now();
+      const list = await PLATFORM_FETCHERS[p](limitPerPlatform);
+      platformStats[p] = {
+        status: "ok",
+        count: list.length,
+        latencyMs: Date.now() - t0,
+        realMoney: PLATFORM_META[p]?.realMoney ?? false,
+      };
+      return list;
+    })
   );
-}
 
-export function jaccardSimilarity(setA, setB) {
-  if (!setA.size || !setB.size) return 0;
-  let inter = 0;
-  for (const t of setA) {
-    if (setB.has(t)) inter += 1;
-  }
-  const union = setA.size + setB.size - inter;
-  return union === 0 ? 0 : inter / union;
-}
-
-export function detectArbitragePairs(markets, { minSpreadPct = 5, minMatchScore = 0.35 } = {}) {
-  const indexed = markets.map((m) => ({ m, tokens: tokenizeQuestion(m.question) }));
-  const pairs = [];
-
-  for (let i = 0; i < indexed.length; i += 1) {
-    for (let j = i + 1; j < indexed.length; j += 1) {
-      const a = indexed[i];
-      const b = indexed[j];
-      if (a.m.platform === b.m.platform) continue;
-
-      const sim = jaccardSimilarity(a.tokens, b.tokens);
-      if (sim < minMatchScore) continue;
-
-      const spreadPct = Math.abs(a.m.yesProb - b.m.yesProb) * 100;
-      if (spreadPct < minSpreadPct) continue;
-
-      const buyYes = a.m.yesProb < b.m.yesProb ? a.m : b.m;
-      const buyNo = a.m.yesProb < b.m.yesProb ? b.m : a.m;
-      const combinedCost = Number((buyYes.yesProb + buyNo.noProb).toFixed(4));
-      const grossArbEdgePct = Number(((1 - combinedCost) * 100).toFixed(2));
-
-      pairs.push({
-        recordType: "arbitrage_alert",
-        matchScore: Number(sim.toFixed(3)),
-        spreadPct: Number(spreadPct.toFixed(2)),
-        grossArbEdgePct,
-        combinedYesNoCost: combinedCost,
-        buyYesPlatform: buyYes.platform,
-        buyYesProb: buyYes.yesProb,
-        buyYesQuestion: buyYes.question,
-        buyYesUrl: buyYes.url,
-        buyNoPlatform: buyNo.platform,
-        buyNoProb: buyNo.noProb,
-        buyNoQuestion: buyNo.question,
-        buyNoUrl: buyNo.url,
-        detectedAt: new Date().toISOString(),
-      });
+  let markets = [];
+  results.forEach((r, idx) => {
+    const p = activePlatforms[idx];
+    if (r.status === "fulfilled") {
+      markets.push(...r.value);
+    } else {
+      const msg = String(r.reason?.message ?? r.reason);
+      platformErrors.push(`${p}: ${msg}`);
+      platformStats[p] = { status: "error", count: 0, error: msg };
     }
+  });
+
+  const q = String(query ?? "").trim().toLowerCase();
+  if (q) {
+    markets = markets.filter((m) =>
+      `${m.question} ${m.category ?? ""}`.toLowerCase().includes(q)
+    );
+  }
+  if (minLiquidity > 0) {
+    markets = markets.filter((m) => (m.liquidityUsd ?? 0) >= minLiquidity);
   }
 
-  pairs.sort((x, y) => y.spreadPct - x.spreadPct);
-  return pairs;
+  const arbitragePairs = findArbitrage
+    ? detectArbitragePairs(markets, { minSpreadPct, minMatchScore, excludeConflicts })
+    : [];
+
+  return {
+    generatedAt: new Date().toISOString(),
+    durationMs: Date.now() - startedAt,
+    platformsQueried: activePlatforms,
+    platformStats,
+    platformErrors,
+    totalMarkets: markets.length,
+    totalArbitrageAlerts: arbitragePairs.length,
+    executableArbCount: arbitragePairs.filter((p) => p.classification === "EXECUTABLE_ARB").length,
+    markets,
+    arbitragePairs,
+  };
 }

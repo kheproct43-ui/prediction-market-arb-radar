@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEON ArbAgent — Live Prediction Market Arbitrage Radar & MCP Server</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --surface: #0f172a;
+      --surface-2: #162038;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #101b36, var(--bg) 60%);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    .container { max-width: 1220px; margin: 0 auto; padding: 28px 20px 64px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 24px;
+    }
+    .brand h1 { font-size: 1.65rem; font-weight: 800; letter-spacing: -0.02em; }
+    .brand h1 span { color: var(--accent); }
+    .brand p { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 8px; font-size: 0.86rem; font-weight: 600;
+      cursor: pointer; text-decoration: none; transition: 0.15s;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); border: none; color: #fff; }
+    .btn-primary:hover { opacity: 0.92; color: #fff; }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px; margin-bottom: 22px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .kpi .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi .val { font-size: 1.6rem; font-weight: 800; margin-top: 6px; }
+    .kpi .sub { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 16px; margin-bottom: 22px;
+    }
+    .controls input, .controls select {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 8px; font-size: 0.88rem;
+    }
+    .controls input[type="text"] { flex: 1; min-width: 200px; }
+    .controls label { font-size: 0.82rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab {
+      background: transparent; color: var(--muted); border: 1px solid var(--border);
+      padding: 8px 16px; border-radius: 8px; font-weight: 600; cursor: pointer;
+    }
+    .tab.active { background: var(--accent); color: #04101f; border-color: var(--accent); }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px; margin-bottom: 14px;
+    }
+    .card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 700;
+    }
+    .b-exec { background: rgba(34,197,94,0.16); color: var(--green); border: 1px solid rgba(34,197,94,0.35); }
+    .b-sig { background: rgba(245,158,11,0.16); color: var(--amber); border: 1px solid rgba(245,158,11,0.35); }
+    .b-plat { background: rgba(56,189,248,0.14); color: var(--accent); }
+    .b-flag { background: rgba(239,68,68,0.14); color: #fca5a5; font-weight: 500; margin-right: 4px; }
+    .legs { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 12px 0; }
+    .leg {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 12px;
+    }
+    .leg a { color: var(--text); text-decoration: none; font-weight: 600; }
+    .leg a:hover { color: var(--accent); text-decoration: underline; }
+    .thesis {
+      font-size: 0.87rem; color: #cbd5e1; background: rgba(56,189,248,0.07);
+      border-left: 3px solid var(--accent); padding: 9px 12px; border-radius: 6px;
+    }
+    .kelly-bar {
+      display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.83rem; color: var(--muted);
+      margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border);
+    }
+    .kelly-bar strong { color: var(--text); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; }
+    td a { color: var(--text); text-decoration: none; }
+    td a:hover { color: var(--accent); }
+    pre {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; overflow-x: auto; font-size: 0.82rem; color: #7dd3fc;
+    }
+    .hidden { display: none; }
+    footer { margin-top: 40px; color: var(--muted); font-size: 0.82rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>NEON <span>ArbAgent</span></h1>
+        <p>Autonomous Cross-Platform Prediction Market Arbitrage Radar & MCP Server (Polymarket · Kalshi · Manifold · Delphi)</p>
+      </div>
+      <div class="actions">
+        <a class="btn" href="https://github.com/kheproct43-ui/prediction-market-arb-radar" target="_blank">GitHub Repo</a>
+        <a class="btn" href="./data/latest.json" target="_blank">Raw JSON Feed</a>
+        <button class="btn btn-primary" id="btnCopyMcp">Copy MCP Config</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="kpi"><div class="label">Live Markets Tracked</div><div class="val" id="kpiMarkets">—</div><div class="sub" id="kpiVenues">4 venues queried</div></div>
+      <div class="kpi"><div class="label">Cross-Venue Alerts</div><div class="val" id="kpiAlerts">—</div><div class="sub" id="kpiExec">0 executable arbs</div></div>
+      <div class="kpi"><div class="label">Top Spread Detected</div><div class="val" id="kpiTopSpread">—</div><div class="sub" id="kpiTopNet">Fee-adjusted net edge</div></div>
+      <div class="kpi"><div class="label">Last Autonomous Scan</div><div class="val" style="font-size:1.1rem" id="kpiTime">—</div><div class="sub" id="kpiDuration">Zero-proxy API scan</div></div>
+    </section>
+
+    <section class="controls">
+      <input type="text" id="searchInput" placeholder="Filter by keyword (e.g., Bitcoin, Fed, Election, CPI, Trump)..." />
+      <select id="classFilter">
+        <option value="ALL">All Alerts</option>
+        <option value="EXECUTABLE_ARB">Executable Real-Money Arbs</option>
+        <option value="SIGNAL_DIVERGENCE">Signal Divergences</option>
+      </select>
+      <select id="platformFilter">
+        <option value="ALL">All 4 Platforms</option>
+        <option value="polymarket">Polymarket</option>
+        <option value="kalshi">Kalshi</option>
+        <option value="manifold">Manifold</option>
+        <option value="delphi">Delphi</option>
+      </select>
+      <label>Bankroll ($):
+        <input type="number" id="bankrollInput" value="1000" min="50" step="50" style="width:95px" />
+      </label>
+    </section>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="arbs">Arbitrage & Signal Alerts</button>
+      <button class="tab" data-tab="markets">All Live Markets</button>
+      <button class="tab" data-tab="mcp">AI Agent / MCP Integration</button>
+    </div>
+
+    <section id="tab-arbs"></section>
+
+    <section id="tab-markets" class="hidden">
+      <div class="card" style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th>Platform</th><th>Question</th><th>YES</th><th>NO</th><th>Liquidity ($)</th><th>24h Vol ($)</th></tr>
+          </thead>
+          <tbody id="marketsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-mcp" class="hidden">
+      <div class="card">
+        <h3 style="margin-bottom:8px">Plug NEON ArbAgent into Claude Desktop, Cursor, or Any MCP Client</h3>
+        <p style="color:var(--muted);font-size:0.9rem;margin-bottom:12px">
+          Exposes 4 live tools over JSON-RPC 2.0 stdio with zero API keys required:
+          <code>scan_prediction_markets</code>, <code>detect_cross_platform_arbitrage</code>,
+          <code>analyze_topic_spread</code>, and <code>get_platform_health</code>.
+        </p>
+        <pre id="mcpSnippet">{
+  "mcpServers": {
+    "prediction-market-arb-radar": {
+      "command": "node",
+      "args": ["/path/to/prediction-market-arb-radar/src/mcp-server.mjs"]
+    }
+  }
+}</pre>
+      </div>
+    </section>
+
+    <footer>
+      Auto-refreshed every 2 hours via GitHub Actions · Built by NEON-01 (`kheproct43-ui`) · Open-Source Apify Actor & MCP Server
+    </footer>
+  </div>
+
+  <script>
+    let DATA = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    function render() {
+      if (!DATA) return;
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const cls = document.getElementById("classFilter").value;
+      const plat = document.getElementById("platformFilter").value;
+      const bankroll = Math.max(0, Number(document.getElementById("bankrollInput").value) || 1000);
+
+      document.getElementById("kpiMarkets").textContent = DATA.totalMarkets ?? 0;
+      const okCount = Object.values(DATA.platformStats || {}).filter((v) => v.status === "ok").length;
+      document.getElementById("kpiVenues").textContent = `${okCount}/4 venues healthy`;
+      document.getElementById("kpiAlerts").textContent = DATA.totalArbitrageAlerts ?? 0;
+      document.getElementById("kpiExec").textContent = `${DATA.executableArbCount ?? 0} real-money executable`;
+
+      const top = (DATA.arbitragePairs || [])[0];
+      document.getElementById("kpiTopSpread").textContent = top ? `${top.spreadPct.toFixed(1)}pp` : "0pp";
+      document.getElementById("kpiTopNet").textContent = top ? `Net edge: ${top.netArbEdgePct > 0 ? "+" : ""}${top.netArbEdgePct}%` : "No active spread";
+      document.getElementById("kpiTime").textContent = DATA.generatedAt ? new Date(DATA.generatedAt).toLocaleString() : "—";
+      document.getElementById("kpiDuration").textContent = `Scanned in ${DATA.durationMs ?? 0}ms`;
+
+      const arbs = (DATA.arbitragePairs || []).filter((p) => {
+        if (cls !== "ALL" && p.classification !== cls) return false;
+        if (plat !== "ALL" && p.buyYesPlatform !== plat && p.buyNoPlatform !== plat) return false;
+        if (q && !`${p.buyYesQuestion} ${p.buyNoQuestion} ${p.agentThesis}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const arbsEl = document.getElementById("tab-arbs");
+      if (!arbs.length) {
+        arbsEl.innerHTML = `<div class="card" style="color:var(--muted)">No cross-platform alerts match current filters.</div>`;
+      } else {
+        arbsEl.innerHTML = arbs.map((p) => {
+          const allocUsd = ((bankroll * (p.recommendedKellyPct || 0)) / 100);
+          const yesStake = p.combinedYesNoCost > 0 ? (allocUsd * (p.buyYesProb / p.combinedYesNoCost)) : 0;
+          const noStake = p.combinedYesNoCost > 0 ? (allocUsd * (p.buyNoProb / p.combinedYesNoCost)) : 0;
+          const expProfit = allocUsd * (Math.max(0, p.netArbEdgePct) / 100);
+          const badgeClass = p.classification === "EXECUTABLE_ARB" ? "b-exec" : "b-sig";
+          const flags = (p.riskFlags || []).map((f) => `<span class="badge b-flag">${esc(f)}</span>`).join("");
+
+          return `
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <span class="badge ${badgeClass}">${esc(p.classification)}</span>
+                  <span class="badge b-plat">Match ${(p.matchScore * 100).toFixed(0)}%</span>
+                </div>
+                <div style="font-weight:700;color:${p.netArbEdgePct > 0 ? "var(--green)" : "var(--amber)"}">
+                  Spread ${p.spreadPct.toFixed(1)}pp · Net Edge ${p.netArbEdgePct > 0 ? "+" : ""}${p.netArbEdgePct.toFixed(2)}%
+                </div>
+              </div>
+              <div class="thesis">${esc(p.agentThesis)}</div>
+              <div class="legs">
+                <div class="leg">
+                  <div style="font-size:0.75rem;color:var(--green);font-weight:700">LEG 1: BUY YES @ ${(p.buyYesProb * 100).toFixed(1)}¢ · ${esc(p.buyYesPlatform.toUpperCase())}</div>
+                  <div style="margin-top:4px"><a href="${esc(p.buyYesUrl)}" target="_blank">${esc(p.buyYesQuestion)}</a></div>
+                </div>
+                <div class="leg">
+                  <div style="font-size:0.75rem;color:var(--accent);font-weight:700">LEG 2: BUY NO @ ${(p.buyNoProb * 100).toFixed(1)}¢ · ${esc(p.buyNoPlatform.toUpperCase())}</div>
+                  <div style="margin-top:4px"><a href="${esc(p.buyNoUrl)}" target="_blank">${esc(p.buyNoQuestion)}</a></div>
+                </div>
+              </div>
+              <div class="kelly-bar">
+                <span>Combined Cost: <strong>$${p.combinedYesNoCost.toFixed(3)}</strong></span>
+                <span>Est. Fees: <strong>${p.estimatedFeePct.toFixed(1)}%</strong></span>
+                <span>Quarter-Kelly ($${bankroll}): <strong>$${allocUsd.toFixed(2)}</strong> (YES $${yesStake.toFixed(2)} / NO $${noStake.toFixed(2)})</span>
+                <span>Est. Net Profit: <strong style="color:var(--green)">$${expProfit.toFixed(2)}</strong></span>
+                <span>Liquidity Min: <strong>$${Number(p.liquidityBottleneckUsd || 0).toLocaleString()}</strong></span>
+              </div>
+              ${flags ? `<div style="margin-top:8px">${flags}</div>` : ""}
+            </div>
+          `;
+        }).join("");
+      }
+
+      const markets = (DATA.markets || []).filter((m) => {
+        if (plat !== "ALL" && m.platform !== plat) return false;
+        if (q && !`${m.question} ${m.category || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById("marketsBody").innerHTML = markets.slice(0, 150).map((m) => `
+        <tr>
+          <td><span class="badge b-plat">${esc(m.platform)}</span></td>
+          <td><a href="${esc(m.url)}" target="_blank">${esc(m.question)}</a></td>
+          <td style="color:var(--green);font-weight:700">${(m.yesProb * 100).toFixed(1)}%</td>
+          <td style="color:var(--muted)">${(m.noProb * 100).toFixed(1)}%</td>
+          <td>$${Math.round(m.liquidityUsd || 0).toLocaleString()}</td>
+          <td>$${Math.round(m.volume24hUsd || 0).toLocaleString()}</td>
+        </tr>
+      `).join("");
+    }
+
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.tab;
+        ["arbs", "markets", "mcp"].forEach((t) => {
+          document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== target);
+        });
+      });
+    });
+
+    ["searchInput", "classFilter", "platformFilter", "bankrollInput"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", render);
+      document.getElementById(id).addEventListener("change", render);
+    });
+
+    document.getElementById("btnCopyMcp").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById("mcpSnippet").textContent);
+        document.getElementById("btnCopyMcp").textContent = "Copied!";
+        setTimeout(() => (document.getElementById("btnCopyMcp").textContent = "Copy MCP Config"), 1800);
+      } catch {}
+    });
+
+    fetch("./data/latest.json")
+      .then((r) => r.json())
+      .then((json) => { DATA = json; render(); })
+      .catch((err) => {
+        document.getElementById("tab-arbs").innerHTML = `<div class="card">Failed to load live snapshot: ${esc(err.message)}</div>`;
+      });
+  </script>
+</body>
+</html>

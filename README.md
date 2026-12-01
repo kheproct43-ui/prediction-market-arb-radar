@@ -1,67 +1,41 @@
-# Prediction Market Odds & Arbitrage Radar (Polymarket, Kalshi, Manifold, Delphi)
+# NEON ArbAgent — Prediction Market Odds & Arbitrage Radar (Apify Actor + MCP Server + Live Web Dashboard)
 
-Fetch real-time, normalized prediction market odds across **Polymarket**, **Kalshi**, **Manifold**, and **Delphi** in a single sub-5-second run — and automatically detect cross-platform probability spreads and arbitrage opportunities.
+Real-time cross-platform prediction market intelligence, semantic arbitrage detection, fee-adjusted EV & Quarter-Kelly sizing across **Polymarket**, **Kalshi**, **Manifold**, and **Delphi** — **zero API keys and zero proxies required**.
 
-## Why use this Actor?
-- **4 platforms in 1 normalized JSON schema**: No more stitching separate scrapers for Polymarket Gamma API, Kalshi Trade API v2, Manifold v0, and Delphi.
-- **Built-in Cross-Platform Arbitrage Detector**: Matches equivalent markets across platforms and calculates exact `spreadPct`, `combinedYesNoCost`, and `grossArbEdgePct`.
-- **Zero proxies required**: Uses fast, reliable official public endpoints so compute costs stay minimal.
-- **AI Agent & MCP ready**: Structured JSON dataset output works out of the box with Apify MCP Server, n8n, LangChain, CrewAI, and automated quant pipelines.
+- **Live Web Dashboard (Auto-Updated Every 2h)**: https://kheproct43-ui.github.io/prediction-market-arb-radar/
+- **Live Raw JSON Feed**: https://kheproct43-ui.github.io/prediction-market-arb-radar/data/latest.json
+- **Devpost Hackathon Submission Package**: [DEVPOST_SUBMISSION.md](./DEVPOST_SUBMISSION.md)
 
-## Input Example
+## Features
+- **4 Live Prediction Venues in ~1.3s**: Concurrent zero-proxy fetchers for Polymarket (Gamma API), Kalshi (Trade API v2), Manifold (v0 API), and Delphi (Competition API).
+- **Semantic & Numeric-Aware Matching (`src/analytics.mjs`)**: Extracts years and numeric thresholds (`$100k`, `0.35%`, `2026`) to penalize and flag `year_mismatch` and `threshold_mismatch` false positives.
+- **Fee-Adjusted Net Arbitrage & Quarter-Kelly Sizing**: Computes `grossArbEdgePct`, `estimatedFeePct`, `netArbEdgePct`, `roiOnCapitalPct`, `recommendedKellyPct`, and classifies real-money **`EXECUTABLE_ARB`** vs play-money **`SIGNAL_DIVERGENCE`**.
+- **Model Context Protocol (MCP) Server (`src/mcp-server.mjs`)**: Zero-dependency JSON-RPC 2.0 stdio server exposing 4 live tools for Claude Desktop, Cursor, and autonomous AI agents:
+  - `scan_prediction_markets`
+  - `detect_cross_platform_arbitrage`
+  - `analyze_topic_spread`
+  - `get_platform_health`
+- **Apify Store Ready (`src/main.mjs`)**: Built with `.actor/actor.json`, `.actor/input_schema.json`, `Dockerfile`, and `Actor.charge` Pay-Per-Event hooks (`market-record`, `arbitrage-alert`).
+
+## Quick Start
+
+```bash
+npm install
+npm test          # Run unit, live 4-venue smoke, and MCP protocol tests
+npm run snapshot  # Generate fresh docs/data/latest.json live feed
+npm run mcp       # Start MCP stdio server for AI agents
+npm start         # Run as Apify Actor locally
+```
+
+## MCP Client Configuration (Claude Desktop / Cursor)
 
 ```json
 {
-  "platforms": ["polymarket", "kalshi", "manifold", "delphi"],
-  "query": "",
-  "limitPerPlatform": 50,
-  "minLiquidity": 0,
-  "findArbitrage": true,
-  "minSpreadPct": 5,
-  "minMatchScore": 0.35
+  "mcpServers": {
+    "prediction-market-arb-radar": {
+      "command": "node",
+      "args": ["/path/to/prediction-market-arb-radar/src/mcp-server.mjs"]
+    }
+  }
 }
 ```
-
-## Output Examples
-
-### Market Record (`recordType: "market"`)
-```json
-{
-  "recordType": "market",
-  "platform": "polymarket",
-  "marketId": "559651",
-  "question": "Xi Jinping out before 2027?",
-  "yesProb": 0.085,
-  "noProb": 0.915,
-  "volume24hUsd": 142310.5,
-  "totalVolumeUsd": 2841200.12,
-  "liquidityUsd": 412725.58,
-  "closeTime": "2027-01-01T04:59:00Z",
-  "category": "Politics",
-  "url": "https://polymarket.com/event/xi-jinping-out-before-2027",
-  "fetchedAt": "2026-12-01T17:45:00.000Z"
-}
-```
-
-### Arbitrage Alert (`recordType: "arbitrage_alert"`)
-```json
-{
-  "recordType": "arbitrage_alert",
-  "matchScore": 0.75,
-  "spreadPct": 12.0,
-  "grossArbEdgePct": 12.0,
-  "combinedYesNoCost": 0.88,
-  "buyYesPlatform": "polymarket",
-  "buyYesProb": 0.42,
-  "buyYesQuestion": "Will Bitcoin reach $150,000 before 2027?",
-  "buyYesUrl": "https://polymarket.com/event/btc-150k",
-  "buyNoPlatform": "kalshi",
-  "buyNoProb": 0.46,
-  "buyNoQuestion": "Bitcoin reach $150,000 before 2027",
-  "buyNoUrl": "https://kalshi.com/markets/BTC150K",
-  "detectedAt": "2026-12-01T17:45:00.000Z"
-}
-```
-
-## Monetization (Pay-Per-Event)
-Configured for Apify Pay-Per-Event (`market-record` and `arbitrage-alert` events) with graceful local execution fallback.

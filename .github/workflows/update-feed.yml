@@ -1,0 +1,32 @@
+name: Update Live Prediction Market Snapshot
+
+on:
+  schedule:
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run live 4-venue market & arbitrage scan
+        run: node src/snapshot.mjs
+
+      - name: Commit updated live feed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/latest.json
+          git diff --staged --quiet || git commit -m "chore(feed): refresh live prediction market snapshot"
+          git push
