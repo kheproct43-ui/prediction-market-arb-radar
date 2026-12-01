@@ -1,0 +1,62 @@
+{
+  "title": "Prediction Market Odds & Arbitrage Radar Input",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "platforms": {
+      "title": "Platforms to Query",
+      "type": "array",
+      "description": "Which prediction markets to fetch live odds from.",
+      "default": ["polymarket", "kalshi", "manifold", "delphi"],
+      "editor": "select",
+      "items": {
+        "type": "string",
+        "enum": ["polymarket", "kalshi", "manifold", "delphi"]
+      }
+    },
+    "query": {
+      "title": "Keyword Filter (Optional)",
+      "type": "string",
+      "description": "Filter markets whose question/title matches this keyword or phrase (case-insensitive).",
+      "default": "",
+      "editor": "textfield"
+    },
+    "limitPerPlatform": {
+      "title": "Max Markets per Platform",
+      "type": "integer",
+      "description": "Maximum number of active markets to fetch from each selected platform.",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 500
+    },
+    "minLiquidity": {
+      "title": "Minimum Liquidity (USD)",
+      "type": "number",
+      "description": "Exclude markets with reported liquidity below this USD threshold (0 disables filter).",
+      "default": 0,
+      "minimum": 0
+    },
+    "findArbitrage": {
+      "title": "Detect Cross-Platform Spreads / Arbitrage",
+      "type": "boolean",
+      "description": "Automatically match related questions across platforms and emit spread/arbitrage alerts when probability divergence exceeds minSpreadPct.",
+      "default": true
+    },
+    "minSpreadPct": {
+      "title": "Minimum Arbitrage Spread (%)",
+      "type": "number",
+      "description": "Minimum absolute YES probability difference (percentage points) to flag a cross-platform pair.",
+      "default": 5,
+      "minimum": 0.5,
+      "maximum": 95
+    },
+    "minMatchScore": {
+      "title": "Minimum Question Similarity (0.1 - 1.0)",
+      "type": "number",
+      "description": "Jaccard token similarity threshold for cross-platform question matching.",
+      "default": 0.35,
+      "minimum": 0.1,
+      "maximum": 1.0
+    }
+  }
+}

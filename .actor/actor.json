@@ -1,0 +1,13 @@
+{
+  "actorSpecification": 1,
+  "name": "prediction-market-arb-radar",
+  "title": "Prediction Market Odds & Arbitrage Radar (Polymarket, Kalshi, Manifold, Delphi)",
+  "description": "Real-time cross-platform prediction market odds scraper and arbitrage spread detector across Polymarket, Kalshi, Manifold, and Delphi. Zero proxies required, sub-5s execution, MCP-ready JSON output.",
+  "version": "1.0",
+  "buildTag": "latest",
+  "meta": {
+    "templateId": "js-empty"
+  },
+  "input": "./input_schema.json",
+  "dockerfile": "../Dockerfile"
+}

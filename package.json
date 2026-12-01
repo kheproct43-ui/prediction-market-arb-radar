@@ -1,0 +1,17 @@
+{
+  "name": "prediction-market-arb-radar",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Cross-platform prediction market odds aggregator and arbitrage spread detector (Polymarket, Kalshi, Manifold, Delphi) built as an Apify Actor.",
+  "main": "src/main.mjs",
+  "scripts": {
+    "start": "node src/main.mjs",
+    "test": "node --test tests/radar.test.mjs"
+  },
+  "dependencies": {
+    "apify": "^3.2.6"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
